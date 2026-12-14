@@ -1,0 +1,19 @@
+{
+  "_captured_at": "2026-12-14T20:52:35.261182Z",
+  "_captured_run_id": "r_c988f81f5c23490ab849d521902d131a",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set WORK.STAFF has 56 observations and 16 variables.",
+    "NOTE: Table WORK.ZIPCODES created, with 10 rows and 8 columns.",
+    "NOTE: Table WORK.HIERARCHY created, with 56 rows and 16 columns."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

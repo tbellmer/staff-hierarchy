@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_staff_hierarchy",
+  "source_file": "staff_hierarchy.sas",
+  "source_blob_sha": "99ab5a678daaa44e78ba7121a195a847d1febec5",
+  "source_commit": "e9f0938fca5ae9b1ea28e0d51e0d2b9d65550683",
+  "notes": "Full staff_hierarchy.sas: geo libname and sashelp.zipcode replaced by small inline mock tables, export path made relative; PROC SGMAP bubble map omitted (needs map tiles online); data generation, hierarchy join and CSV export unchanged."
+}

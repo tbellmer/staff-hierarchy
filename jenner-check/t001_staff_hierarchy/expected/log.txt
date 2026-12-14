@@ -1,0 +1,297 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /*******************************************************************************
+4               Program: staff_hierachy.sas
+5                Author: Tom Bellmer
+6               Created: 09/25/2021
+7               Purpose: Creates fictious staff and hierachy data
+8
+9                                       Modifications in descending order
+10         FL-YYYYMMDD                             Description
+11         ----------- --------------------------------------------------------------------
+12
+13                  1    1    2    2    3    3    4    4    5    5    6    6    7    7    8
+14         ....5....0....5....0....5....0....5....0....5....0....5....0....5....0....5....0
+15         *******************************************************************************/
+16
+17         libname geo ".";
+NOTE: Libref GEO was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_c988f81f5c23490ab849d521902d131a
+18
+19         /* stand-in for the geo library and sashelp.zipcode (not shipped with the bundle) */
+20         data geo.cbsas;
+21           length cbsacode $5 cbsaname $34 latitude longitude 8;
+22           infile datalines dsd;
+23           input cbsacode $ cbsaname $ latitude longitude;
+24         datalines;
+35         ;
+36         run;
+
+NOTE: The data set GEO.CBSAS has 10 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+37
+38         data geo.zipcodes;
+39           length zip $5 city $32 state $2 cbsa $5;
+40           infile datalines dsd;
+41           input zip $ city $ state $ cbsa $;
+42         datalines;
+53         ;
+54         run;
+
+NOTE: The data set GEO.ZIPCODES has 10 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+55
+56         data geo.zc;
+57           input zip areacode;
+58         datalines;
+69         ;
+70         run;
+
+NOTE: The data set GEO.ZC has 10 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+71
+72         proc datasets lib = work nolist kill; quit;
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+73
+74         proc format;
+75           picture phone
+76             low - high = '0000) 000-0000'
+77             (prefix = '(');
+78         run;
+NOTE: Format PHONE has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+79
+80         %let seed = 987;
+81
+82         /* get top 9 cities based on population and Overland Park */
+83         proc sql;
+84           create table zipcodes as
+85             select         z.zip
+86                          , propcase(z.city) as city
+87                          , z.state
+88                          , c.cbsacode
+89                          , c.cbsaname
+90                          , c.latitude
+91                          , c.longitude
+92                          , zc.areacode
+93              from          geo.zipcodes z
+94              inner join    geo.cbsas c
+95                on          z.cbsa = c.cbsacode
+96              inner join    geo.zc zc
+97                on          z.zip = put(zc.zip, 5.)
+98              where         zc.zip in(10001, 90001, 60601, 77001, 85001
+99                               , 19019, 78201, 92101, 75201, 66221)
+100          ;
+NOTE: Table WORK.ZIPCODES created, with 10 rows and 8 columns.
+101        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.04 seconds
+      cpu time            0.04 seconds
+      
+
+102
+103
+104        data work.staff(keep = pk -- fk_staff);
+105          call streaminit(&seed);
+106          attrib
+107            pk        length =   4
+108            firstname length =  $8
+109            lastname  length =  $8
+110            sex       length =  $1
+111            email     length = $32
+112            title     length = $16
+113            city      length = $32
+114            state     length =  $2
+115            zip       length =  $5
+116            cbsacode  length =  $5
+117            cbsaname  length = $34
+118            latitude  length =   8
+119            longitude length =   8
+120            phone     length =   6 format = phone.
+121            img_path  length = $32
+122            fk_staff  length =   4
+123          ;
+124
+125          do t_i = 0 to 3;
+126            title    = ifc(t_i = 0, 'President', 'Vice President');
+127            fk_staff = ifn(t_i = 0, ., 1);
+128            link createdata;
+129          end;
+130          mgr_fk_start = pk + 1;
+131
+132          title = 'Director';
+133          do fk_staff = 2 to pk;
+134            do t_i = 1 to ceil(2 * rand('uniform'));
+135              /* there can be 1 to 2 Directors per VP */
+136              link createdata;
+137            end;
+138          end;
+139          analyst_fk_start = pk + 1;
+140
+141          title = 'Manager';
+142          do fk_staff = mgr_fk_start to pk;
+143            do t_i = 1 to ceil(3 * rand('uniform'));
+144              /* there can be 1 to 3 managers per Director */
+145              link createdata;
+146            end;
+147          end;
+148
+149          title = 'Analyst';
+150          do fk_staff = analyst_fk_start to pk;
+151            do t_i = 1 to ceil(5 * rand('uniform'));
+152              /* there can be 1 to 5 analysts per Manager */
+153              link createdata;
+154            end;
+155          end;
+156          stop;
+157
+158          createdata:
+159            pk + 1;
+160            if pk = 1 then p = 3;
+161            else p = ceil(obs * rand('uniform'));
+162
+163            set zipcodes point = p nobs  = obs;
+164
+165            /* name can be between 3 and 8 characters long  */
+166            t_len = max(3, ceil(8 * rand('uniform')));
+167            do _n_ = 1 to t_len;
+168              if _n_ = 1 then do;
+169                /* Uppercase "A" starts at ASCII 65 */
+170                firstname = byte(int(65 + 26 * rand('uniform')));
+171                lastname  = byte(int(65 + 26 * rand('uniform')));
+172              end;
+173              else do;
+174                /* lowercase "a" starts at ASCII 97 */
+175                if _n_ <= (t_len - 2) then substr(firstname, _n_, 1) =
+176                  byte(int(97 + 26 * rand('uniform')));
+177                substr(lastname, _n_, 1) = byte(int(97 + 26 * rand('uniform')));
+178              end;
+179            end;
+180
+181            /* 50.97% of population is female per 2019 US Census */
+182            sex = ifc(rand('uniform') <= 0.5097, 'F', 'M');
+183            phone = areacode * 10000000 + input(put(ceil(rand('uniform') * 9999999), z7.),7.);
+184            img_path = 'images/notfound.png';
+185
+186            if pk = 1 then do;
+187              firstname = 'Thomas';
+188              lastname  = 'Bellmer';
+189              sex       = 'M';
+190              phone     = 9132216533;
+191              img_path  = 'images/1.png';
+192            end;
+193            else if pk = 2 then do;
+194              firstname = 'Allan';
+195              lastname  = 'Bowe';
+196              sex       = 'M';
+197              img_path  = 'images/2.png';
+198            end;
+199            email = lowcase(cats(firstname, '.', lastname, '@gmail.com'));
+200
+201            output;
+202          return;
+203        run;
+
+NOTE: The data set WORK.STAFF has 56 observations and 16 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+204
+205
+206        proc sql;
+207          create table map as
+208            select        count(*) as count
+209                        , cbsaname  as label
+210                        , catx(", ", longitude, latitude) as coordinates length = 64
+211                        , longitude
+212                        , latitude
+213            from          work.staff
+214            group by      cbsaname
+215                        , coordinates
+216          ;
+NOTE: The query requires remerging summary statistics back with the original data.
+NOTE: Table WORK.MAP created, with 56 rows and 5 columns.
+217        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+218
+219
+220
+221
+222
+223        proc sql;
+224          create table work.hierarchy as
+225            select        e.pk
+226                        , catx(" ", e.firstname, e.lastname) as name length = 32
+227                        , ifc(e.sex = 'F', 'Female', 'Male') as sex length = 6
+228                        , e.title
+229                        , e.city
+230                        , e.state
+231                        , e.zip
+232                        , e.cbsacode
+233                        , e.cbsaname
+234                        , e.latitude
+235                        , e.longitude
+236                        , e.phone
+237                        , e.email
+238                        , catx(" ", m.firstname, m.lastname) as manager length = 32
+239                        , e.img_path
+240                        , e.fk_staff
+241            from          work.staff e
+242            left join     work.staff m
+243              on          e.fk_staff = m.pk
+244            order by      pk
+245           ;
+NOTE: Table WORK.HIERARCHY created, with 56 rows and 16 columns.
+246        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+247
+248
+249        proc export
+250          data    = work.hierarchy
+251          outfile = './hierarchy.csv'
+252          dbms    = csv
+253          replace;
+254        run;
+NOTE: 57 records were written to the file './hierarchy.csv'.
+      The minimum record length was 107.
+      The maximum record length was 181.
+NOTE: There were 56 observations read from the data set WORK.HIERARCHY.
+56 records created in ./hierarchy.csv from WORK.HIERARCHY.
+NOTE: "./hierarchy.csv" file was successfully created.
+NOTE: PROCEDURE EXPORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
